@@ -1,0 +1,10 @@
+<img id=i>
+<script src="https://aceg-pl.github.io/ns/pressure.js"></script>
+<script>
+let t=setInterval(()=>{
+ if(window.pressurePNG){
+   i.src=window.pressurePNG;
+   clearInterval(t);
+ }
+},200);
+</script>
