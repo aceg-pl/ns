@@ -27,6 +27,7 @@
         });
     }
 
+    // Daily ticks: uPlot callback signature (u, axisIdx, min, max).
     function dateTicks(u, axisIdx, min, max) {
         const ticks = [];
         const start = new Date(min * 1000);
@@ -43,6 +44,7 @@
         return ticks;
     }
 
+    // Delicate grey daily separators.
     function dayLines() {
         return {
             hooks: {
@@ -56,9 +58,9 @@
                         d.setHours(0, 0, 0, 0);
 
                         ctx.save();
-                        ctx.strokeStyle = "#555";
-                        ctx.lineWidth = 0.6;
-                        ctx.setLineDash([2, 3]);
+                        ctx.strokeStyle = "rgba(160,160,160,0.35)";
+                        ctx.lineWidth = 0.5;
+                        ctx.setLineDash([1, 3]);
 
                         for (
                             let t = d.getTime() / 1000;
@@ -66,9 +68,13 @@
                             t += 86400
                         ) {
                             const x = u.valToPos(t, "x", true);
+
                             ctx.beginPath();
                             ctx.moveTo(x, u.bbox.top);
-                            ctx.lineTo(x, u.bbox.top + u.bbox.height);
+                            ctx.lineTo(
+                                x,
+                                u.bbox.top + u.bbox.height
+                            );
                             ctx.stroke();
                         }
 
@@ -79,6 +85,69 @@
         };
     }
 
+    // Draw the final date and small "day" suffix together.
+    function dayTitle() {
+        return {
+            hooks: {
+                draw: [
+                    u => {
+                        const ctx = u.ctx;
+                        const max = u.scales.x.max;
+
+                        const d = new Date(max * 1000);
+                        d.setHours(0, 0, 0, 0);
+
+                        const timestamp = d.getTime() / 1000;
+                        const x = u.valToPos(timestamp, "x", true);
+
+                        const date = String(d.getDate()).padStart(2, "0");
+
+                        ctx.save();
+                        ctx.textBaseline = "alphabetic";
+
+                        ctx.font = "5px Arial";
+                        const dateWidth = ctx.measureText(date).width;
+
+                        ctx.font = "4px Arial";
+                        const dayWidth = ctx.measureText("day").width;
+
+                        const gap = 2;
+                        const totalWidth = dateWidth + gap + dayWidth;
+
+                        // Keep the complete label inside the canvas.
+                        const left = Math.max(
+                            1,
+                            Math.min(
+                                x - dateWidth / 2,
+                                WIDTH - totalWidth - 1
+                            )
+                        );
+
+                        const y =
+                            u.bbox.top + u.bbox.height +
+                            (u.axes[0].size || 10) - 2;
+
+                        ctx.fillStyle = "#aaa";
+                        ctx.textAlign = "left";
+
+                        ctx.font = "5px Arial";
+                        ctx.fillText(date, left, y);
+
+                        ctx.font = "4px Arial";
+                        ctx.fillText(
+                            "day",
+                            left + dateWidth + gap,
+                            y
+                        );
+
+                        ctx.restore();
+                    }
+                ]
+            }
+        };
+    }
+
+    // Alternating pressure labels every 3 hPa.
     function pressureLabels() {
         return {
             hooks: {
@@ -86,12 +155,6 @@
                     u => {
                         const ctx = u.ctx;
                         const scale = u.scales.p;
-
-                        // Actual plotting boundaries, not canvas edges.
-                        const left =
-                            u.valToPos(u.scales.x.min, "x", true) + 2;
-                        const right =
-                            u.valToPos(u.scales.x.max, "x", true) - 2;
 
                         const first = Math.ceil(scale.min / 3) * 3;
                         const last = Math.floor(scale.max / 3) * 3;
@@ -114,14 +177,14 @@
                                 ctx.textAlign = "left";
                                 ctx.fillText(
                                     String(value),
-                                    left,
+                                    u.bbox.left + 2,
                                     y
                                 );
                             } else {
                                 ctx.textAlign = "right";
                                 ctx.fillText(
                                     String(value),
-                                    right,
+                                    u.bbox.left + u.bbox.width - 2,
                                     y
                                 );
                             }
@@ -267,11 +330,9 @@
                             scale: "x",
                             stroke: "#aaa",
 
+                            // Daily separators are drawn by dayLines().
                             grid: {
-                                show: true,
-                                stroke: "#555",
-                                width: 0.5,
-                                dash: [2, 3]
+                                show: false
                             },
 
                             ticks: {
@@ -283,9 +344,17 @@
                             splits: dateTicks,
 
                             values: (u, splits) =>
-                                splits.map(v => {
+                                splits.map((v, i) => {
+                                    // Last date is drawn with the small
+                                    // "day" suffix by dayTitle().
+                                    if (i === splits.length - 1) return "";
+
                                     const d = new Date(v * 1000);
-                                    return String(d.getDate()).padStart(2, "0");
+
+                                    return String(d.getDate()).padStart(
+                                        2,
+                                        "0"
+                                    );
                                 }),
 
                             font: "5px Arial",
@@ -326,7 +395,8 @@
                         refLines([1000, 1026]),
                         refLines([1013], "#008000"),
                         nowLine(now),
-                        pressureLabels()
+                        pressureLabels(),
+                        dayTitle()
                     ]
                 },
 
