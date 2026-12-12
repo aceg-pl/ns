@@ -1,3 +1,4 @@
+
 (function () {
     const DEFAULT_LAT = 53.2220301;
     const DEFAULT_LON = 18.0544024;
@@ -28,13 +29,15 @@
 
     function dateTicks(u, axisIdx, min, max) {
         const ticks = [];
-        const day = new Date(min * 1000);
-        day.setHours(0, 0, 0, 0);
+        const start = new Date(min * 1000);
+        start.setHours(0, 0, 0, 0);
 
-        while (day.getTime() / 1000 <= max) {
-            const tick = day.getTime() / 1000;
-            if (tick >= min) ticks.push(tick);
-            day.setDate(day.getDate() + 1);
+        for (
+            let d = start.getTime() / 1000;
+            d <= max;
+            d += 86400
+        ) {
+            if (d >= min) ticks.push(d);
         }
 
         return ticks;
@@ -46,27 +49,27 @@
                 draw: [
                     u => {
                         const ctx = u.ctx;
-                        const day = new Date(u.scales.x.min * 1000);
-                        day.setHours(0, 0, 0, 0);
+                        const min = u.scales.x.min;
+                        const max = u.scales.x.max;
+
+                        const d = new Date(min * 1000);
+                        d.setHours(0, 0, 0, 0);
 
                         ctx.save();
                         ctx.strokeStyle = "#555";
                         ctx.lineWidth = 0.6;
                         ctx.setLineDash([2, 3]);
 
-                        while (day.getTime() / 1000 <= u.scales.x.max) {
-                            const x = u.valToPos(
-                                day.getTime() / 1000,
-                                "x",
-                                true
-                            );
-
+                        for (
+                            let t = d.getTime() / 1000;
+                            t <= max;
+                            t += 86400
+                        ) {
+                            const x = u.valToPos(t, "x", true);
                             ctx.beginPath();
                             ctx.moveTo(x, u.bbox.top);
                             ctx.lineTo(x, u.bbox.top + u.bbox.height);
                             ctx.stroke();
-
-                            day.setDate(day.getDate() + 1);
                         }
 
                         ctx.restore();
@@ -84,25 +87,43 @@
                         const ctx = u.ctx;
                         const scale = u.scales.p;
 
+                        // Actual plotting boundaries, not canvas edges.
+                        const left =
+                            u.valToPos(u.scales.x.min, "x", true) + 2;
+                        const right =
+                            u.valToPos(u.scales.x.max, "x", true) - 2;
+
                         const first = Math.ceil(scale.min / 3) * 3;
                         const last = Math.floor(scale.max / 3) * 3;
 
                         ctx.save();
                         ctx.font = "6px Arial";
-                        ctx.fillStyle = "#bbb";
+                        ctx.fillStyle = "#aaa";
                         ctx.textBaseline = "middle";
 
                         let index = 0;
 
-                        for (let value = first; value <= last; value += 3) {
+                        for (
+                            let value = first;
+                            value <= last;
+                            value += 3
+                        ) {
                             const y = u.valToPos(value, "p", true);
 
                             if (index % 2 === 0) {
                                 ctx.textAlign = "left";
-                                ctx.fillText(String(value), 2, y);
+                                ctx.fillText(
+                                    String(value),
+                                    left,
+                                    y
+                                );
                             } else {
                                 ctx.textAlign = "right";
-                                ctx.fillText(String(value), WIDTH - 2, y);
+                                ctx.fillText(
+                                    String(value),
+                                    right,
+                                    y
+                                );
                             }
 
                             index++;
@@ -161,7 +182,10 @@
 
                         ctx.beginPath();
                         ctx.moveTo(x, u.bbox.top);
-                        ctx.lineTo(x, u.bbox.top + u.bbox.height);
+                        ctx.lineTo(
+                            x,
+                            u.bbox.top + u.bbox.height
+                        );
                         ctx.stroke();
 
                         ctx.restore();
@@ -200,9 +224,8 @@
                 "https://api.open-meteo.com/v1/forecast?" + params
             );
 
-            if (!response.ok) {
+            if (!response.ok)
                 throw new Error("Weather data unavailable");
-            }
 
             const data = await response.json();
 
@@ -216,6 +239,7 @@
 
             const pressure = hourly.pressure_msl.map(Number);
             const rain = hourly.precipitation.map(Number);
+
             const rainMax = Math.max(1, ...rain);
 
             if (chart) {
@@ -230,7 +254,7 @@
                     width: WIDTH,
                     height: HEIGHT,
                     background: "transparent",
-                    padding: [4, 16, 11, 16],
+                    padding: [4, 3, 11, 3],
 
                     scales: {
                         x: { time: 1 },
@@ -242,31 +266,37 @@
                         {
                             scale: "x",
                             stroke: "#aaa",
+
                             grid: {
                                 show: true,
                                 stroke: "#555",
                                 width: 0.5,
                                 dash: [2, 3]
                             },
+
                             ticks: {
                                 show: true,
                                 stroke: "#777",
                                 width: 0.5
                             },
+
                             splits: dateTicks,
+
                             values: (u, splits) =>
-                                splits.map(v =>
-                                    String(
-                                        new Date(v * 1000).getDate()
-                                    ).padStart(2, "0")
-                                ),
-                            font: "6px Arial",
+                                splits.map(v => {
+                                    const d = new Date(v * 1000);
+                                    return String(d.getDate()).padStart(2, "0");
+                                }),
+
+                            font: "5px Arial",
                             size: 10
                         },
+
                         {
                             scale: "p",
                             show: false
                         },
+
                         {
                             scale: "r",
                             show: false
@@ -275,12 +305,14 @@
 
                     series: [
                         {},
+
                         {
                             label: "Pressure",
                             scale: "p",
                             stroke: "#ff8800",
                             width: 1
                         },
+
                         {
                             label: "Precipitation",
                             scale: "r",
@@ -297,6 +329,7 @@
                         pressureLabels()
                     ]
                 },
+
                 [x, pressure, rain],
                 container
             );
@@ -306,6 +339,7 @@
                     if (currentRequest !== requestId) return;
 
                     const canvas = container.querySelector("canvas");
+
                     if (canvas) publishPNG(canvas);
                 });
             });
@@ -333,6 +367,7 @@
                     position.coords.longitude
                 );
             },
+
             error => {
                 const messages = {
                     1: "Location permission denied.",
@@ -345,6 +380,7 @@
                     " Keeping original coordinates."
                 );
             },
+
             {
                 enableHighAccuracy: true,
                 timeout: 10000,
@@ -360,4 +396,5 @@
         .catch(error =>
             console.error("uPlot loading failed:", error)
         );
+
 })();
