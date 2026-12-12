@@ -18,6 +18,7 @@
     document.body.appendChild(b);
 
     let chart;
+    let requestId = 0;
 
     function reportError(e) {
         console.error("Pressure chart:", e);
@@ -27,7 +28,6 @@
         b.title = window.pressureError;
     }
 
-    // Load uPlot
     async function loadLibrary() {
         if (window.uPlot) return;
 
@@ -42,7 +42,7 @@
         });
     }
 
-    // Vertical midnight lines
+    // Daily vertical separators
     function dayLines(x) {
         return {
             hooks: {
@@ -76,19 +76,21 @@
         };
     }
 
-    // Maximum 3 pressure labels, transparent background
+    // Three pressure labels, positioned inside reserved left margin
     function pressureLabels() {
         return {
             hooks: {
                 draw: u => {
-                    const { top, left, height } = u.bbox;
+                    const { top, height } = u.bbox;
                     const ctx = u.ctx;
                     const s = u.scales.p;
 
+                    const range = s.max - s.min;
+
                     const values = [
-                        Math.round(s.max),
-                        Math.round((s.max + s.min) / 2),
-                        Math.round(s.min)
+                        s.max - range * 0.12,
+                        (s.max + s.min) / 2,
+                        s.min + range * 0.12
                     ];
 
                     ctx.save();
@@ -97,13 +99,18 @@
                     ctx.textBaseline = "middle";
                     ctx.fillStyle = "#888";
 
-                    values.forEach(v => {
+                    for (const v of values) {
                         const y = u.valToPos(v, "p", true);
 
-                        if (y >= top + 5 && y <= top + height - 5) {
-                            ctx.fillText(String(v), left + 2, y);
-                        }
-                    });
+                        if (y < top || y > top + height)
+                            continue;
+
+                        ctx.fillText(
+                            String(Math.round(v)),
+                            2,
+                            y
+                        );
+                    }
 
                     ctx.restore();
                 }
@@ -111,7 +118,7 @@
         };
     }
 
-    // Horizontal reference lines
+    // Reference pressure lines
     function refLines(values, color = "#d33") {
         return {
             hooks: {
@@ -142,7 +149,7 @@
         };
     }
 
-    // Current time line
+    // Current time indicator
     function nowLine(timestamp) {
         return {
             hooks: {
@@ -154,6 +161,7 @@
                         return;
 
                     const ctx = u.ctx;
+
                     ctx.save();
                     ctx.strokeStyle = "#e74c3c";
                     ctx.lineWidth = 1;
@@ -170,8 +178,26 @@
         };
     }
 
-    // Load weather and create chart
+    // Refresh external image
+    function publishPNG(canvas) {
+        window.pressurePNG = canvas.toDataURL("image/png");
+        window.pressureError = null;
+
+        const img =
+            document.getElementById("i") ||
+            document.getElementById("pressure");
+
+        if (img) img.src = window.pressurePNG;
+
+        window.dispatchEvent(new Event("pressurepngready"));
+
+        console.log("pressure.png ready");
+    }
+
+    // Load weather and draw chart
     async function loadWeather(lat, lon) {
+        const id = ++requestId;
+
         b.disabled = true;
         b.textContent = "…";
 
@@ -197,7 +223,9 @@
             if (!j.hourly || !j.hourly.time)
                 throw new Error("Missing hourly weather data");
 
-            // Unix seconds for uPlot
+            if (id !== requestId) return;
+
+            // uPlot requires Unix seconds
             const x = j.hourly.time.map(
                 t => new Date(t).getTime() / 1000
             );
@@ -222,7 +250,7 @@
                 ...precipitation.filter(v => v != null)
             );
 
-            // Midnight ticks, every second day
+            // Date labels: every second midnight
             const dateTicks = x.filter(
                 ts => new Date(ts * 1000).getHours() === 0
             ).filter((ts, i) => i % 2 === 0);
@@ -233,7 +261,8 @@
 
                 background: "transparent",
 
-                padding: [4, 3, 11, 3],
+                // Reserve left margin for pressure labels
+                padding: [4, 3, 11, 24],
 
                 scales: {
                     x: { time: 1 },
@@ -296,31 +325,31 @@
 
             }, [x, pressure, precipitation], c);
 
-            // Wait for rendering before exporting PNG
+            // Wait for chart rendering
             await new Promise(resolve =>
                 requestAnimationFrame(() =>
                     requestAnimationFrame(resolve)
                 )
             );
 
+            if (id !== requestId) return;
+
             const canvas = c.querySelector("canvas");
 
             if (!canvas)
                 throw new Error("Chart canvas not created");
 
-            window.pressurePNG = canvas.toDataURL("image/png");
-            window.pressureError = null;
+            publishPNG(canvas);
 
             b.textContent = "📍";
-            b.title = `Location: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-
-            console.log("pressure.png ready", lat, lon);
+            b.title =
+                `Location: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 
         } catch (e) {
-            reportError(e);
+            if (id === requestId) reportError(e);
 
         } finally {
-            b.disabled = false;
+            if (id === requestId) b.disabled = false;
         }
     }
 
@@ -372,7 +401,7 @@
         );
     };
 
-    // Initial load using original coordinates
+    // Initial load with original coordinates
     try {
         await loadLibrary();
         await loadWeather(DEFAULT_LAT, DEFAULT_LON);
