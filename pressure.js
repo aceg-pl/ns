@@ -111,7 +111,7 @@
 
                     segments.forEach((segment, i) => {
                         if (i !== segments.length - 1) {
-                            ctx.font = "5px Arial";
+                            ctx.font = "7px Arial";
                             ctx.textAlign = "center";
                             ctx.fillText(segment.date, segment.x, y);
                         }
