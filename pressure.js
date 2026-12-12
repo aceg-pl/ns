@@ -138,7 +138,7 @@
                     );
 
                     ctx.textAlign = "left";
-                    ctx.font = "5px Arial";
+                    ctx.font = "7px Arial";
                     ctx.fillText(last.date, left, y);
 
                     ctx.font = "4px Arial";
