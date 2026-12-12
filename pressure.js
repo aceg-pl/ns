@@ -44,7 +44,7 @@
         return ticks;
     }
 
-    // Delicate grey daily separators.
+    // Delicate grey dotted daily separators.
     function dayLines() {
         return {
             hooks: {
@@ -85,7 +85,7 @@
         };
     }
 
-    // Draw the final date and small "day" suffix together.
+    // Final date with small "day" suffix.
     function dayTitle() {
         return {
             hooks: {
@@ -99,7 +99,6 @@
 
                         const timestamp = d.getTime() / 1000;
                         const x = u.valToPos(timestamp, "x", true);
-
                         const date = String(d.getDate()).padStart(2, "0");
 
                         ctx.save();
@@ -345,8 +344,7 @@
 
                             values: (u, splits) =>
                                 splits.map((v, i) => {
-                                    // Last date is drawn with the small
-                                    // "day" suffix by dayTitle().
+                                    // Last date is drawn with "day" suffix.
                                     if (i === splits.length - 1) return "";
 
                                     const d = new Date(v * 1000);
