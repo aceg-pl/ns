@@ -2,7 +2,6 @@
 (function () {
     const DEFAULT_LAT = 53.2220301;
     const DEFAULT_LON = 18.0544024;
-
     const WIDTH = 180;
     const HEIGHT = 85;
 
@@ -17,64 +16,54 @@
     function loadLibrary() {
         return new Promise((resolve, reject) => {
             if (window.uPlot) return resolve();
-
             const script = document.createElement("script");
-            script.src =
-                "https://unpkg.com/uplot@1.6.30/dist/uPlot.iife.min.js";
+            script.src = "https://unpkg.com/uplot@1.6.30/dist/uPlot.iife.min.js";
             script.onload = resolve;
             script.onerror = reject;
             document.head.appendChild(script);
         });
     }
 
-    // Daily ticks: uPlot callback signature (u, axisIdx, min, max).
     function dateTicks(u, axisIdx, min, max) {
         const ticks = [];
-        const start = new Date(min * 1000);
-        start.setHours(0, 0, 0, 0);
+        const d = new Date(min * 1000);
+        d.setHours(0, 0, 0, 0);
 
         for (
-            let d = start.getTime() / 1000;
-            d <= max;
-            d += 86400
+            let t = d.getTime() / 1000;
+            t <= max;
+            d.setDate(d.getDate() + 1), t = d.getTime() / 1000
         ) {
-            if (d >= min) ticks.push(d);
+            if (t >= min) ticks.push(t);
         }
-
         return ticks;
     }
 
-    // Delicate grey dotted daily separators.
+    // Darker, delicate dotted daily separators.
     function dayLines() {
         return {
             hooks: {
                 draw: [
                     u => {
                         const ctx = u.ctx;
-                        const min = u.scales.x.min;
-                        const max = u.scales.x.max;
-
-                        const d = new Date(min * 1000);
+                        const d = new Date(u.scales.x.min * 1000);
                         d.setHours(0, 0, 0, 0);
 
                         ctx.save();
-                        ctx.strokeStyle = "rgba(160,160,160,0.35)";
-                        ctx.lineWidth = 0.5;
-                        ctx.setLineDash([1, 3]);
+                        ctx.strokeStyle = "rgba(145,145,145,0.8)";
+                        ctx.lineWidth = 0.6;
+                        ctx.setLineDash([1, 2]);
 
                         for (
                             let t = d.getTime() / 1000;
-                            t <= max;
-                            t += 86400
+                            t <= u.scales.x.max;
+                            d.setDate(d.getDate() + 1),
+                            t = d.getTime() / 1000
                         ) {
                             const x = u.valToPos(t, "x", true);
-
                             ctx.beginPath();
                             ctx.moveTo(x, u.bbox.top);
-                            ctx.lineTo(
-                                x,
-                                u.bbox.top + u.bbox.height
-                            );
+                            ctx.lineTo(x, u.bbox.top + u.bbox.height);
                             ctx.stroke();
                         }
 
@@ -85,59 +74,81 @@
         };
     }
 
-    // Final date with small "day" suffix.
-    function dayTitle() {
+    // All DD labels are drawn inside the plotting area.
+    function dayLabels() {
         return {
             hooks: {
                 draw: [
                     u => {
                         const ctx = u.ctx;
+                        const min = u.scales.x.min;
                         const max = u.scales.x.max;
+                        const days = [];
 
-                        const d = new Date(max * 1000);
+                        const d = new Date(min * 1000);
                         d.setHours(0, 0, 0, 0);
 
-                        const timestamp = d.getTime() / 1000;
-                        const x = u.valToPos(timestamp, "x", true);
-                        const date = String(d.getDate()).padStart(2, "0");
+                        for (
+                            let t = d.getTime() / 1000;
+                            t <= max;
+                            d.setDate(d.getDate() + 1),
+                            t = d.getTime() / 1000
+                        ) {
+                            const next = new Date(d);
+                            next.setDate(next.getDate() + 1);
+
+                            const start = Math.max(t, min);
+                            const end = Math.min(next.getTime() / 1000, max);
+
+                            if (end > start) {
+                                days.push({
+                                    date: String(d.getDate()).padStart(2, "0"),
+                                    x: u.valToPos((start + end) / 2, "x", true)
+                                });
+                            }
+                        }
+
+                        if (!days.length) return;
 
                         ctx.save();
+                        ctx.fillStyle = "#b5b5b5";
                         ctx.textBaseline = "alphabetic";
 
+                        // Position labels just inside the bottom plot boundary.
+                        const y = u.bbox.top + u.bbox.height - 2;
+
+                        days.slice(0, -1).forEach(day => {
+                            ctx.font = "5px Arial";
+                            ctx.textAlign = "center";
+                            ctx.fillText(day.date, day.x, y);
+                        });
+
+                        // Final DD followed by the smaller "day".
+                        const last = days[days.length - 1];
+
                         ctx.font = "5px Arial";
-                        const dateWidth = ctx.measureText(date).width;
+                        const dateWidth = ctx.measureText(last.date).width;
 
                         ctx.font = "4px Arial";
                         const dayWidth = ctx.measureText("day").width;
 
-                        const gap = 2;
-                        const totalWidth = dateWidth + gap + dayWidth;
+                        const gap = 1;
+                        const total = dateWidth + gap + dayWidth;
 
-                        // Keep the complete label inside the canvas.
                         const left = Math.max(
-                            1,
+                            u.bbox.left + 1,
                             Math.min(
-                                x - dateWidth / 2,
-                                WIDTH - totalWidth - 1
+                                last.x - total / 2,
+                                u.bbox.left + u.bbox.width - total - 1
                             )
                         );
 
-                        const y =
-                            u.bbox.top + u.bbox.height +
-                            (u.axes[0].size || 10) - 2;
-
-                        ctx.fillStyle = "#aaa";
                         ctx.textAlign = "left";
-
                         ctx.font = "5px Arial";
-                        ctx.fillText(date, left, y);
+                        ctx.fillText(last.date, left, y);
 
                         ctx.font = "4px Arial";
-                        ctx.fillText(
-                            "day",
-                            left + dateWidth + gap,
-                            y
-                        );
+                        ctx.fillText("day", left + dateWidth + gap, y);
 
                         ctx.restore();
                     }
@@ -146,7 +157,7 @@
         };
     }
 
-    // Alternating pressure labels every 3 hPa.
+    // Alternating pressure labels every 3 hPa, font 7px.
     function pressureLabels() {
         return {
             hooks: {
@@ -159,7 +170,7 @@
                         const last = Math.floor(scale.max / 3) * 3;
 
                         ctx.save();
-                        ctx.font = "6px Arial";
+                        ctx.font = "7px Arial";
                         ctx.fillStyle = "#aaa";
                         ctx.textBaseline = "middle";
 
@@ -187,7 +198,6 @@
                                     y
                                 );
                             }
-
                             index++;
                         }
 
@@ -204,7 +214,6 @@
                 draw: [
                     u => {
                         const ctx = u.ctx;
-
                         ctx.save();
                         ctx.strokeStyle = color;
                         ctx.lineWidth = 0.8;
@@ -212,13 +221,9 @@
 
                         values.forEach(value => {
                             const y = u.valToPos(value, "p", true);
-
                             ctx.beginPath();
                             ctx.moveTo(u.bbox.left, y);
-                            ctx.lineTo(
-                                u.bbox.left + u.bbox.width,
-                                y
-                            );
+                            ctx.lineTo(u.bbox.left + u.bbox.width, y);
                             ctx.stroke();
                         });
 
@@ -241,15 +246,10 @@
                         ctx.strokeStyle = "#f22";
                         ctx.lineWidth = 1;
                         ctx.setLineDash([3, 3]);
-
                         ctx.beginPath();
                         ctx.moveTo(x, u.bbox.top);
-                        ctx.lineTo(
-                            x,
-                            u.bbox.top + u.bbox.height
-                        );
+                        ctx.lineTo(x, u.bbox.top + u.bbox.height);
                         ctx.stroke();
-
                         ctx.restore();
                     }
                 ]
@@ -290,7 +290,6 @@
                 throw new Error("Weather data unavailable");
 
             const data = await response.json();
-
             if (currentRequest !== requestId) return;
 
             const hourly = data.hourly;
@@ -301,7 +300,6 @@
 
             const pressure = hourly.pressure_msl.map(Number);
             const rain = hourly.precipitation.map(Number);
-
             const rainMax = Math.max(1, ...rain);
 
             if (chart) {
@@ -328,42 +326,17 @@
                         {
                             scale: "x",
                             stroke: "#aaa",
-
-                            // Daily separators are drawn by dayLines().
-                            grid: {
-                                show: false
-                            },
-
-                            ticks: {
-                                show: true,
-                                stroke: "#777",
-                                width: 0.5
-                            },
-
+                            grid: { show: false },
+                            ticks: { show: false },
                             splits: dateTicks,
-
-                            values: (u, splits) =>
-                                splits.map((v, i) => {
-                                    // Last date is drawn with "day" suffix.
-                                    if (i === splits.length - 1) return "";
-
-                                    const d = new Date(v * 1000);
-
-                                    return String(d.getDate()).padStart(
-                                        2,
-                                        "0"
-                                    );
-                                }),
-
+                            values: () => [],
                             font: "5px Arial",
                             size: 10
                         },
-
                         {
                             scale: "p",
                             show: false
                         },
-
                         {
                             scale: "r",
                             show: false
@@ -372,14 +345,12 @@
 
                     series: [
                         {},
-
                         {
                             label: "Pressure",
                             scale: "p",
                             stroke: "#ff8800",
                             width: 1
                         },
-
                         {
                             label: "Precipitation",
                             scale: "r",
@@ -394,10 +365,9 @@
                         refLines([1013], "#008000"),
                         nowLine(now),
                         pressureLabels(),
-                        dayTitle()
+                        dayLabels()
                     ]
                 },
-
                 [x, pressure, rain],
                 container
             );
@@ -407,7 +377,6 @@
                     if (currentRequest !== requestId) return;
 
                     const canvas = container.querySelector("canvas");
-
                     if (canvas) publishPNG(canvas);
                 });
             });
@@ -435,7 +404,6 @@
                     position.coords.longitude
                 );
             },
-
             error => {
                 const messages = {
                     1: "Location permission denied.",
@@ -448,7 +416,6 @@
                     " Keeping original coordinates."
                 );
             },
-
             {
                 enableHighAccuracy: true,
                 timeout: 10000,
@@ -461,8 +428,6 @@
 
     loadLibrary()
         .then(() => loadWeather(DEFAULT_LAT, DEFAULT_LON))
-        .catch(error =>
-            console.error("uPlot loading failed:", error)
-        );
+        .catch(error => console.error("uPlot loading failed:", error));
 
 })();
