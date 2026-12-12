@@ -36,7 +36,9 @@
             s.src =
                 "https://unpkg.com/uplot@1.6.30/dist/uPlot.iife.min.js";
             s.onload = resolve;
-            s.onerror = () => reject(new Error("uPlot failed to load"));
+            s.onerror = () => reject(
+                new Error("uPlot failed to load")
+            );
             document.head.appendChild(s);
         });
     }
@@ -55,11 +57,13 @@
                     ctx.setLineDash([2, 2]);
 
                     for (const ts of x) {
-                        if (new Date(ts * 1000).getHours() !== 0) continue;
+                        if (new Date(ts * 1000).getHours() !== 0)
+                            continue;
 
                         const px = u.valToPos(ts, "x", true);
 
-                        if (px < left || px > left + width) continue;
+                        if (px < left || px > left + width)
+                            continue;
 
                         ctx.beginPath();
                         ctx.moveTo(px, top);
@@ -73,7 +77,7 @@
         };
     }
 
-    // Pressure labels inside chart: every 4 hPa
+    // Pressure labels inside chart, every 8 hPa
     function pressureLabels() {
         return {
             hooks: {
@@ -82,28 +86,27 @@
                     const ctx = u.ctx;
                     const scale = u.scales.p;
 
-                    const min = Math.ceil(scale.min / 4) * 4;
-                    const max = Math.floor(scale.max / 4) * 4;
+                    const min = Math.ceil(scale.min / 8) * 8;
+                    const max = Math.floor(scale.max / 8) * 8;
 
                     ctx.save();
-                    ctx.font = "6px Arial";
+                    ctx.font = "5px Arial";
                     ctx.textAlign = "left";
                     ctx.textBaseline = "middle";
 
-                    for (let v = min; v <= max; v += 4) {
+                    for (let v = min; v <= max; v += 8) {
                         const py = u.valToPos(v, "p", true);
 
-                        if (py < top + 3 || py > top + height - 3) continue;
+                        if (py < top + 3 || py > top + height - 3)
+                            continue;
 
-                        // Small white background for readability
-                        ctx.fillStyle = "rgba(255,255,255,0.85)";
-                        ctx.fillRect(left + 1, py - 4, 19, 8);
+                        ctx.fillStyle = "rgba(255,255,255,0.9)";
+                        ctx.fillRect(left + 1, py - 3, 17, 6);
 
                         ctx.fillStyle = "#666";
                         ctx.fillText(String(v), left + 2, py);
                     }
 
-                    // Unit indicator
                     ctx.font = "5px Arial";
                     ctx.fillStyle = "#999";
                     ctx.fillText("hPa", left + 2, top + 5);
@@ -130,7 +133,8 @@
                     for (const value of values) {
                         const py = u.valToPos(value, "p", true);
 
-                        if (py < top || py > top + height) continue;
+                        if (py < top || py > top + height)
+                            continue;
 
                         ctx.beginPath();
                         ctx.moveTo(left, py);
@@ -152,7 +156,8 @@
                     const px = u.valToPos(timestamp, "x", true);
                     const { left, width, top, height } = u.bbox;
 
-                    if (px < left || px > left + width) return;
+                    if (px < left || px > left + width)
+                        return;
 
                     const ctx = u.ctx;
                     ctx.save();
@@ -190,17 +195,15 @@
                 "https://api.open-meteo.com/v1/forecast?" + q
             );
 
-            if (!response.ok) {
+            if (!response.ok)
                 throw new Error("Open-Meteo HTTP " + response.status);
-            }
 
             const j = await response.json();
 
-            if (!j.hourly || !j.hourly.time) {
+            if (!j.hourly || !j.hourly.time)
                 throw new Error("Missing hourly weather data");
-            }
 
-            // uPlot time values: Unix seconds
+            // Unix seconds for uPlot
             const x = j.hourly.time.map(
                 t => new Date(t).getTime() / 1000
             );
@@ -225,10 +228,10 @@
                 ...precipitation.filter(v => v != null)
             );
 
-            // Daily date ticks
+            // Midnight ticks, every second day
             const dateTicks = x.filter(
                 ts => new Date(ts * 1000).getHours() === 0
-            );
+            ).filter((ts, i) => i % 2 === 0);
 
             chart = new uPlot({
                 width: 180,
@@ -259,6 +262,7 @@
                         values: (u, ticks) =>
                             ticks.map(v => {
                                 const d = new Date(v * 1000);
+
                                 return String(d.getDate()).padStart(2, "0") +
                                     "." +
                                     String(d.getMonth() + 1).padStart(2, "0");
@@ -296,7 +300,7 @@
 
             }, [x, pressure, precipitation], c);
 
-            // Wait for chart rendering
+            // Wait for rendering before exporting PNG
             await new Promise(resolve =>
                 requestAnimationFrame(() =>
                     requestAnimationFrame(resolve)
@@ -305,9 +309,8 @@
 
             const canvas = c.querySelector("canvas");
 
-            if (!canvas) {
+            if (!canvas)
                 throw new Error("Chart canvas not created");
-            }
 
             window.pressurePNG = canvas.toDataURL("image/png");
             window.pressureError = null;
@@ -373,7 +376,7 @@
         );
     };
 
-    // Initial load: hardcoded coordinates
+    // Initial load using original coordinates
     try {
         await loadLibrary();
         await loadWeather(DEFAULT_LAT, DEFAULT_LON);
