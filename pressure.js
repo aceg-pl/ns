@@ -3,11 +3,13 @@
     const DEFAULT_LAT = 53.2220301;
     const DEFAULT_LON = 18.0544024;
 
+    // Hidden chart container
     const c = document.createElement("div");
     c.style.cssText =
         "position:fixed;left:-9999px;top:0;width:180px;height:85px;background:transparent";
     document.body.appendChild(c);
 
+    // Location button
     const b = document.createElement("button");
     b.textContent = "📍";
     b.title = "Use current location";
@@ -28,6 +30,7 @@
         b.title = window.pressureError;
     }
 
+    // Load uPlot
     async function loadLibrary() {
         if (window.uPlot) return;
 
@@ -42,7 +45,7 @@
         });
     }
 
-    // Daily vertical separators
+    // Vertical midnight lines
     function dayLines(x) {
         return {
             hooks: {
@@ -76,21 +79,19 @@
         };
     }
 
-    // Three pressure labels, positioned inside reserved left margin
+    // Exactly three pressure labels INSIDE the plot
     function pressureLabels() {
         return {
             hooks: {
                 draw: u => {
-                    const { top, height } = u.bbox;
+                    const { top, left, height } = u.bbox;
                     const ctx = u.ctx;
                     const s = u.scales.p;
 
-                    const range = s.max - s.min;
-
-                    const values = [
-                        s.max - range * 0.12,
-                        (s.max + s.min) / 2,
-                        s.min + range * 0.12
+                    const positions = [
+                        top + 5,
+                        top + height / 2,
+                        top + height - 5
                     ];
 
                     ctx.save();
@@ -99,18 +100,17 @@
                     ctx.textBaseline = "middle";
                     ctx.fillStyle = "#888";
 
-                    for (const v of values) {
-                        const y = u.valToPos(v, "p", true);
-
-                        if (y < top || y > top + height)
-                            continue;
+                    positions.forEach(y => {
+                        const value = Math.round(
+                            u.posToVal(y, "p", true)
+                        );
 
                         ctx.fillText(
-                            String(Math.round(v)),
-                            2,
+                            String(value),
+                            left + 2,
                             y
                         );
-                    }
+                    });
 
                     ctx.restore();
                 }
@@ -118,7 +118,7 @@
         };
     }
 
-    // Reference pressure lines
+    // Horizontal reference lines
     function refLines(values, color = "#d33") {
         return {
             hooks: {
@@ -149,7 +149,7 @@
         };
     }
 
-    // Current time indicator
+    // Current time line
     function nowLine(timestamp) {
         return {
             hooks: {
@@ -178,7 +178,7 @@
         };
     }
 
-    // Refresh external image
+    // Publish PNG and refresh displayed image
     function publishPNG(canvas) {
         window.pressurePNG = canvas.toDataURL("image/png");
         window.pressureError = null;
@@ -187,14 +187,18 @@
             document.getElementById("i") ||
             document.getElementById("pressure");
 
-        if (img) img.src = window.pressurePNG;
+        if (img) {
+            img.src = window.pressurePNG;
+        }
 
-        window.dispatchEvent(new Event("pressurepngready"));
+        window.dispatchEvent(
+            new Event("pressurepngready")
+        );
 
         console.log("pressure.png ready");
     }
 
-    // Load weather and draw chart
+    // Fetch weather and render chart
     async function loadWeather(lat, lon) {
         const id = ++requestId;
 
@@ -215,17 +219,21 @@
                 "https://api.open-meteo.com/v1/forecast?" + q
             );
 
-            if (!response.ok)
-                throw new Error("Open-Meteo HTTP " + response.status);
+            if (!response.ok) {
+                throw new Error(
+                    "Open-Meteo HTTP " + response.status
+                );
+            }
 
             const j = await response.json();
 
-            if (!j.hourly || !j.hourly.time)
+            if (!j.hourly || !j.hourly.time) {
                 throw new Error("Missing hourly weather data");
+            }
 
             if (id !== requestId) return;
 
-            // uPlot requires Unix seconds
+            // uPlot time values: Unix seconds
             const x = j.hourly.time.map(
                 t => new Date(t).getTime() / 1000
             );
@@ -250,7 +258,7 @@
                 ...precipitation.filter(v => v != null)
             );
 
-            // Date labels: every second midnight
+            // Daily date ticks, every second day
             const dateTicks = x.filter(
                 ts => new Date(ts * 1000).getHours() === 0
             ).filter((ts, i) => i % 2 === 0);
@@ -261,8 +269,8 @@
 
                 background: "transparent",
 
-                // Reserve left margin for pressure labels
-                padding: [4, 3, 11, 24],
+                // Original padding retained
+                padding: [4, 3, 11, 3],
 
                 scales: {
                     x: { time: 1 },
@@ -336,8 +344,9 @@
 
             const canvas = c.querySelector("canvas");
 
-            if (!canvas)
+            if (!canvas) {
                 throw new Error("Chart canvas not created");
+            }
 
             publishPNG(canvas);
 
@@ -401,7 +410,7 @@
         );
     };
 
-    // Initial load with original coordinates
+    // Initial load using hardcoded fallback coordinates
     try {
         await loadLibrary();
         await loadWeather(DEFAULT_LAT, DEFAULT_LON);
