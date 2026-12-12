@@ -36,9 +36,8 @@
             s.src =
                 "https://unpkg.com/uplot@1.6.30/dist/uPlot.iife.min.js";
             s.onload = resolve;
-            s.onerror = () => reject(
-                new Error("uPlot failed to load")
-            );
+            s.onerror = () =>
+                reject(new Error("uPlot failed to load"));
             document.head.appendChild(s);
         });
     }
@@ -90,24 +89,23 @@
                     const max = Math.floor(scale.max / 8) * 8;
 
                     ctx.save();
-                    ctx.font = "5px Arial";
+                    ctx.font = "6.5px Arial";
                     ctx.textAlign = "left";
                     ctx.textBaseline = "middle";
+                    ctx.fillStyle = "#777";
 
                     for (let v = min; v <= max; v += 8) {
                         const py = u.valToPos(v, "p", true);
 
-                        if (py < top + 3 || py > top + height - 3)
+                        if (py < top + 4 || py > top + height - 4)
                             continue;
 
-                        ctx.fillStyle = "rgba(255,255,255,0.9)";
-                        ctx.fillRect(left + 1, py - 3, 17, 6);
-
-                        ctx.fillStyle = "#666";
+                        // Transparent labels, no background
                         ctx.fillText(String(v), left + 2, py);
                     }
 
-                    ctx.font = "5px Arial";
+                    // Unit indicator
+                    ctx.font = "6px Arial";
                     ctx.fillStyle = "#999";
                     ctx.fillText("hPa", left + 2, top + 5);
 
