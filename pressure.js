@@ -70,7 +70,7 @@
         };
     }
 
-    // All DD labels inside the plotting rectangle.
+    // All DD labels inside the plotting rectangle, 8px.
     function dayLabels() {
         return {
             hooks: {
@@ -103,7 +103,9 @@
 
                     ctx.save();
                     ctx.fillStyle = "#b5b5b5";
+                    ctx.font = "8px Arial";
                     ctx.textBaseline = "bottom";
+                    ctx.textAlign = "center";
 
                     const y = u.bbox.top + u.bbox.height - 1;
                     const leftEdge = u.bbox.left + 1;
@@ -111,43 +113,23 @@
 
                     segments.forEach((segment, i) => {
                         if (i !== segments.length - 1) {
-                            ctx.font = "7px Arial";
-                            ctx.textAlign = "center";
                             ctx.fillText(segment.date, segment.x, y);
                         }
                     });
 
-                    // Final date followed by small "day".
+                    // Final date, clamped inside the plotting rectangle.
                     const last = segments[segments.length - 1];
+                    const width = ctx.measureText(last.date).width;
 
-                    ctx.font = "5px Arial";
-                    const dateWidth = ctx.measureText(last.date).width;
-
-                    ctx.font = "4px Arial";
-                    const suffixWidth = ctx.measureText("day").width;
-
-                    const gap = 1;
-                    const totalWidth = dateWidth + gap + suffixWidth;
-
-                    const left = Math.max(
-                        leftEdge,
+                    const x = Math.max(
+                        leftEdge + width / 2,
                         Math.min(
-                            last.x - totalWidth / 2,
-                            rightEdge - totalWidth
+                            last.x,
+                            rightEdge - width / 2
                         )
                     );
 
-                    ctx.textAlign = "left";
-                    ctx.font = "7px Arial";
-                    ctx.fillText(last.date, left, y);
-
-                    ctx.font = "4px Arial";
-                    ctx.fillText(
-                        "day",
-                        left + dateWidth + gap,
-                        y
-                    );
-
+                    ctx.fillText(last.date, x, y);
                     ctx.restore();
                 }]
             }
@@ -247,6 +229,14 @@
                         u.bbox.top + u.bbox.height
                     );
                     ctx.stroke();
+
+                    // NOW label above the current-time marker.
+                    ctx.setLineDash([]);
+                    ctx.fillStyle = "#555";
+                    ctx.font = "6px Arial";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "top";
+                    ctx.fillText("NOW", x, u.bbox.top);
 
                     ctx.restore();
                 }]
