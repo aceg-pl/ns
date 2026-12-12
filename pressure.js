@@ -3,13 +3,11 @@
     const DEFAULT_LAT = 53.2220301;
     const DEFAULT_LON = 18.0544024;
 
-    // Hidden chart container
     const c = document.createElement("div");
     c.style.cssText =
         "position:fixed;left:-9999px;top:0;width:180px;height:85px;background:transparent";
     document.body.appendChild(c);
 
-    // Location button
     const b = document.createElement("button");
     b.textContent = "📍";
     b.title = "Use current location";
@@ -79,7 +77,7 @@
         };
     }
 
-    // Exactly three pressure labels INSIDE the plot
+    // Y-axis labels every 3 hPa, inside chart
     function pressureLabels() {
         return {
             hooks: {
@@ -88,29 +86,23 @@
                     const ctx = u.ctx;
                     const s = u.scales.p;
 
-                    const positions = [
-                        top + 5,
-                        top + height / 2,
-                        top + height - 5
-                    ];
+                    const min = Math.ceil(s.min / 3) * 3;
+                    const max = Math.floor(s.max / 3) * 3;
 
                     ctx.save();
-                    ctx.font = "8px Arial";
+                    ctx.font = "5px Arial";
                     ctx.textAlign = "left";
                     ctx.textBaseline = "middle";
                     ctx.fillStyle = "#888";
 
-                    positions.forEach(y => {
-                        const value = Math.round(
-                            u.posToVal(y, "p", true)
-                        );
+                    for (let v = min; v <= max; v += 3) {
+                        const y = u.valToPos(v, "p", true);
 
-                        ctx.fillText(
-                            String(value),
-                            left + 2,
-                            y
-                        );
-                    });
+                        if (y < top + 2 || y > top + height - 2)
+                            continue;
+
+                        ctx.fillText(String(v), left + 2, y);
+                    }
 
                     ctx.restore();
                 }
@@ -187,13 +179,9 @@
             document.getElementById("i") ||
             document.getElementById("pressure");
 
-        if (img) {
-            img.src = window.pressurePNG;
-        }
+        if (img) img.src = window.pressurePNG;
 
-        window.dispatchEvent(
-            new Event("pressurepngready")
-        );
+        window.dispatchEvent(new Event("pressurepngready"));
 
         console.log("pressure.png ready");
     }
@@ -219,21 +207,16 @@
                 "https://api.open-meteo.com/v1/forecast?" + q
             );
 
-            if (!response.ok) {
-                throw new Error(
-                    "Open-Meteo HTTP " + response.status
-                );
-            }
+            if (!response.ok)
+                throw new Error("Open-Meteo HTTP " + response.status);
 
             const j = await response.json();
 
-            if (!j.hourly || !j.hourly.time) {
+            if (!j.hourly || !j.hourly.time)
                 throw new Error("Missing hourly weather data");
-            }
 
             if (id !== requestId) return;
 
-            // uPlot time values: Unix seconds
             const x = j.hourly.time.map(
                 t => new Date(t).getTime() / 1000
             );
@@ -258,7 +241,7 @@
                 ...precipitation.filter(v => v != null)
             );
 
-            // Daily date ticks, every second day
+            // Date labels every second day
             const dateTicks = x.filter(
                 ts => new Date(ts * 1000).getHours() === 0
             ).filter((ts, i) => i % 2 === 0);
@@ -268,8 +251,6 @@
                 height: 85,
 
                 background: "transparent",
-
-                // Original padding retained
                 padding: [4, 3, 11, 3],
 
                 scales: {
@@ -344,9 +325,8 @@
 
             const canvas = c.querySelector("canvas");
 
-            if (!canvas) {
+            if (!canvas)
                 throw new Error("Chart canvas not created");
-            }
 
             publishPNG(canvas);
 
@@ -410,7 +390,7 @@
         );
     };
 
-    // Initial load using hardcoded fallback coordinates
+    // Initial load using fallback coordinates
     try {
         await loadLibrary();
         await loadWeather(DEFAULT_LAT, DEFAULT_LON);
