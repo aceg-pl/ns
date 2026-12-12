@@ -1,65 +1,78 @@
 
 (async () => {
-    const lat0 = 53.2220301;
-    const lon0 = 18.0544024;
+    const DEFAULT_LAT = 53.2220301;
+    const DEFAULT_LON = 18.0544024;
 
+    // Hidden chart container
     const c = document.createElement("div");
-    const b = document.createElement("button");
-
     c.style.cssText =
         "position:fixed;left:-9999px;top:0;width:180px;height:85px";
+    document.body.appendChild(c);
 
+    // Location button
+    const b = document.createElement("button");
     b.textContent = "📍";
     b.title = "Use current location";
     b.style.cssText =
         "position:fixed;top:8px;right:8px;z-index:999999;" +
         "font:11px Arial;padding:3px 7px;border:1px solid #aaa;" +
         "border-radius:5px;background:white;color:#555";
+    document.body.appendChild(b);
 
-    document.body.append(c, b);
+    let chart;
+    let currentLat = DEFAULT_LAT;
+    let currentLon = DEFAULT_LON;
 
-    let u;
-
-    function showError(e) {
-        console.error("Pressure chart:", e);
-        b.textContent = "⚠️";
-        b.title = e.message || String(e);
-        alert("Pressure chart error: " + (e.message || e));
+    // Error reporting
+    function reportError(message) {
+        console.error("Pressure:", message);
+        window.pressureError = message;
+        b.textContent = "📍";
+        b.disabled = false;
+        b.title = message;
     }
 
     // Load uPlot
-    async function loadUPlot() {
-        if (window.uPlot) return;
+    function loadLibrary() {
+        if (window.uPlot) return Promise.resolve();
 
-        await new Promise((resolve, reject) => {
+        return new Promise((resolve, reject) => {
             const s = document.createElement("script");
-
             s.src =
                 "https://unpkg.com/uplot@1.6.30/dist/uPlot.iife.min.js";
-
             s.onload = resolve;
-            s.onerror = () => reject(new Error("uPlot failed to load"));
-
+            s.onerror = () => reject(
+                new Error("Unable to load uPlot library")
+            );
             document.head.appendChild(s);
         });
     }
 
+    // Midnight vertical lines
     function dayLines(x) {
+        const days = [];
+
+        for (let i = 1; i < x.length; i++) {
+            if (new Date(x[i] * 1000).getHours() === 0) {
+                days.push(x[i]);
+            }
+        }
+
         return {
             hooks: {
                 draw: u => {
-                    const { top, left, width, height } = u.bbox;
-                    const ctx = u.ctx;
+                    const {
+                        top, left, width, height
+                    } = u.bbox;
 
+                    const ctx = u.ctx;
                     ctx.save();
                     ctx.strokeStyle = "#555";
                     ctx.lineWidth = 0.8;
                     ctx.setLineDash([2, 2]);
 
-                    for (let i = 1; i < x.length; i++) {
-                        if (new Date(x[i]).getHours() !== 0) continue;
-
-                        const px = u.valToPos(x[i], "x", 1);
+                    for (const ts of days) {
+                        const px = u.valToPos(ts, "x", true);
 
                         if (px < left || px > left + width) continue;
 
@@ -75,20 +88,23 @@
         };
     }
 
+    // Horizontal reference lines
     function refLines(values, color = "#d33") {
         return {
             hooks: {
                 draw: u => {
-                    const { top, left, width, height } = u.bbox;
-                    const ctx = u.ctx;
+                    const {
+                        top, left, width, height
+                    } = u.bbox;
 
+                    const ctx = u.ctx;
                     ctx.save();
                     ctx.strokeStyle = color;
                     ctx.lineWidth = 1;
                     ctx.setLineDash([4, 3]);
 
                     for (const value of values) {
-                        const py = u.valToPos(value, "p", 1);
+                        const py = u.valToPos(value, "p", true);
 
                         if (py < top || py > top + height) continue;
 
@@ -104,17 +120,20 @@
         };
     }
 
+    // Current time vertical line
     function nowLine(timestamp) {
         return {
             hooks: {
                 draw: u => {
-                    const px = u.valToPos(timestamp, "x", 1);
-                    const { left, width, top, height } = u.bbox;
+                    const px = u.valToPos(timestamp, "x", true);
+
+                    const {
+                        left, width, top, height
+                    } = u.bbox;
 
                     if (px < left || px > left + width) return;
 
                     const ctx = u.ctx;
-
                     ctx.save();
                     ctx.strokeStyle = "#e74c3c";
                     ctx.lineWidth = 1;
@@ -131,7 +150,8 @@
         };
     }
 
-    async function load(lat, lon) {
+    // Retrieve weather and render chart
+    async function loadWeather(lat, lon) {
         b.disabled = true;
         b.textContent = "…";
 
@@ -155,34 +175,49 @@
 
             const j = await response.json();
 
-            if (!j.hourly) {
-                throw new Error("No hourly weather data returned");
+            if (!j.hourly || !j.hourly.time) {
+                throw new Error("Missing hourly weather data");
             }
 
-            const x = j.hourly.time.map(t => new Date(t).getTime());
-            const p = j.hourly.pressure_msl.map(Number);
-            const rain = j.hourly.precipitation.map(Number);
-            const now = Date.now();
-
-            if (u) u.destroy();
-
-            const rMax = Math.max(
-                1,
-                ...rain.filter(Number.isFinite)
+            // uPlot time values must be Unix seconds
+            const x = j.hourly.time.map(
+                t => new Date(t).getTime() / 1000
             );
 
-            u = new uPlot({
+            const pressure = j.hourly.pressure_msl.map(
+                v => v == null ? null : Number(v)
+            );
+
+            const precipitation = j.hourly.precipitation.map(
+                v => v == null ? null : Number(v)
+            );
+
+            const now = Date.now() / 1000;
+
+            if (chart) {
+                chart.destroy();
+                chart = null;
+            }
+
+            // Build chart
+            chart = new uPlot({
                 width: 180,
                 height: 85,
-
-                tzDate: t => new Date(t),
 
                 padding: [6, 6, 6, 6],
 
                 scales: {
                     x: { time: 1 },
                     p: { auto: true },
-                    r: { range: [0, rMax] }
+                    r: {
+                        range: [
+                            0,
+                            Math.max(
+                                1,
+                                ...precipitation.filter(v => v != null)
+                            )
+                        ]
+                    }
                 },
 
                 legend: { show: false },
@@ -199,9 +234,12 @@
 
                         values: (u, ticks) =>
                             ticks.map(v =>
-                                uPlot.tzDate(v).toLocaleDateString(
+                                new Date(v * 1000).toLocaleDateString(
                                     "en-US",
-                                    { month: "short", day: "2-digit" }
+                                    {
+                                        month: "short",
+                                        day: "2-digit"
+                                    }
                                 )
                             )
                     },
@@ -220,13 +258,16 @@
 
                         splits: u => {
                             const s = u.scales.p;
-                            const a = Math.ceil(s.min / 2) * 2;
-                            const z = Math.floor(s.max / 2) * 2;
+                            const min = Math.ceil(s.min / 2) * 2;
+                            const max = Math.floor(s.max / 2) * 2;
 
-                            return Array.from(
-                                { length: Math.max(0, (z - a) / 2 + 1) },
-                                (_, i) => a + i * 2
-                            );
+                            const result = [];
+
+                            for (let v = min; v <= max; v += 2) {
+                                result.push(v);
+                            }
+
+                            return result;
                         }
                     }
                 ],
@@ -237,13 +278,13 @@
                         scale: "p",
                         stroke: "#ff8800",
                         width: 1,
-                        points: { show: 0 }
+                        points: { show: false }
                     },
                     {
                         scale: "r",
                         stroke: "#2b6cb0",
                         width: 1,
-                        points: { show: 0 }
+                        points: { show: false }
                     }
                 ],
 
@@ -254,35 +295,47 @@
                     dayLines(x)
                 ]
 
-            }, [x, p, rain], c);
+            }, [x, pressure, precipitation], c);
 
-            // Wait until the canvas has been rendered
+            // Export rendered PNG
             await new Promise(resolve =>
-                requestAnimationFrame(() =>
-                    requestAnimationFrame(resolve)
-                )
+                setTimeout(resolve, 300)
             );
 
-            window.pressurePNG =
-                c.querySelector("canvas").toDataURL("image/png");
+            const canvas = c.querySelector("canvas");
+
+            if (!canvas) {
+                throw new Error("Chart canvas was not created");
+            }
+
+            window.pressurePNG = canvas.toDataURL("image/png");
+            window.pressureError = null;
+
+            currentLat = lat;
+            currentLon = lon;
 
             b.textContent = "📍";
-            b.title = `Location: ${lat}, ${lon}`;
+            b.title = `Location: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 
-            console.log("pressure.png ready", lat, lon);
+            console.log(
+                "Pressure chart ready:",
+                lat,
+                lon,
+                x.length,
+                "hourly records"
+            );
 
         } catch (e) {
-            showError(e);
-
+            reportError(e.message);
         } finally {
             b.disabled = false;
         }
     }
 
-    // Location button
+    // Request current location
     b.onclick = () => {
         if (!navigator.geolocation) {
-            alert("Geolocation unavailable");
+            alert("Geolocation is not supported by this browser.");
             return;
         }
 
@@ -290,37 +343,51 @@
         b.textContent = "…";
 
         navigator.geolocation.getCurrentPosition(
-            pos => {
-                load(
-                    pos.coords.latitude,
-                    pos.coords.longitude
+            position => {
+                loadWeather(
+                    position.coords.latitude,
+                    position.coords.longitude
                 );
             },
 
-            err => {
+            error => {
+                const messages = {
+                    1: "Permission denied. Check Safari location permissions.",
+                    2: "Position unavailable. Check device Location Services.",
+                    3: "Location request timed out. Try again."
+                };
+
                 b.disabled = false;
                 b.textContent = "📍";
 
+                const message =
+                    messages[error.code] || error.message;
+
+                b.title = message;
+
+                console.warn("Geolocation:", error.code, error.message);
+
                 alert(
-                    "Location unavailable: " +
-                    err.message +
-                    ". Original coordinates retained."
+                    message +
+                    "\n\nKeeping original coordinates: " +
+                    DEFAULT_LAT + ", " + DEFAULT_LON
                 );
             },
 
             {
-                timeout: 12000,
+                enableHighAccuracy: false,
+                timeout: 20000,
                 maximumAge: 300000
             }
         );
     };
 
-    // Initial load using fallback coordinates
+    // Initial chart: always use hardcoded coordinates
     try {
-        await loadUPlot();
-        await load(lat0, lon0);
+        await loadLibrary();
+        await loadWeather(DEFAULT_LAT, DEFAULT_LON);
     } catch (e) {
-        showError(e);
+        reportError(e.message);
     }
 
 })();
