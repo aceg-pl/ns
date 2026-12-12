@@ -236,7 +236,7 @@
                     const ctx = u.ctx;
 
                     ctx.save();
-                    ctx.strokeStyle = "#f22";
+                    ctx.strokeStyle = "#555";
                     ctx.lineWidth = 1;
                     ctx.setLineDash([3, 3]);
 
