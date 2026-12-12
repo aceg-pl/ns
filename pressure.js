@@ -26,17 +26,15 @@
         });
     }
 
-    function dateTicks(u, min, max) {
+    function dateTicks(u, axisIdx, min, max) {
         const ticks = [];
-        const start = new Date(min * 1000);
-        start.setHours(0, 0, 0, 0);
+        const day = new Date(min * 1000);
+        day.setHours(0, 0, 0, 0);
 
-        for (
-            let d = start.getTime() / 1000;
-            d <= max;
-            d += 86400
-        ) {
-            if (d >= min) ticks.push(d);
+        while (day.getTime() / 1000 <= max) {
+            const tick = day.getTime() / 1000;
+            if (tick >= min) ticks.push(tick);
+            day.setDate(day.getDate() + 1);
         }
 
         return ticks;
@@ -48,27 +46,27 @@
                 draw: [
                     u => {
                         const ctx = u.ctx;
-                        const min = u.scales.x.min;
-                        const max = u.scales.x.max;
-
-                        const d = new Date(min * 1000);
-                        d.setHours(0, 0, 0, 0);
+                        const day = new Date(u.scales.x.min * 1000);
+                        day.setHours(0, 0, 0, 0);
 
                         ctx.save();
                         ctx.strokeStyle = "#555";
                         ctx.lineWidth = 0.6;
                         ctx.setLineDash([2, 3]);
 
-                        for (
-                            let t = d.getTime() / 1000;
-                            t <= max;
-                            t += 86400
-                        ) {
-                            const x = u.valToPos(t, "x", true);
+                        while (day.getTime() / 1000 <= u.scales.x.max) {
+                            const x = u.valToPos(
+                                day.getTime() / 1000,
+                                "x",
+                                true
+                            );
+
                             ctx.beginPath();
                             ctx.moveTo(x, u.bbox.top);
                             ctx.lineTo(x, u.bbox.top + u.bbox.height);
                             ctx.stroke();
+
+                            day.setDate(day.getDate() + 1);
                         }
 
                         ctx.restore();
@@ -90,8 +88,8 @@
                         const last = Math.floor(scale.max / 3) * 3;
 
                         ctx.save();
-                        ctx.font = "5px Arial";
-                        ctx.fillStyle = "#aaa";
+                        ctx.font = "6px Arial";
+                        ctx.fillStyle = "#bbb";
                         ctx.textBaseline = "middle";
 
                         let index = 0;
@@ -101,18 +99,10 @@
 
                             if (index % 2 === 0) {
                                 ctx.textAlign = "left";
-                                ctx.fillText(
-                                    String(value),
-                                    u.bbox.left + 2,
-                                    y
-                                );
+                                ctx.fillText(String(value), 2, y);
                             } else {
                                 ctx.textAlign = "right";
-                                ctx.fillText(
-                                    String(value),
-                                    u.bbox.left + u.bbox.width - 2,
-                                    y
-                                );
+                                ctx.fillText(String(value), WIDTH - 2, y);
                             }
 
                             index++;
@@ -210,7 +200,9 @@
                 "https://api.open-meteo.com/v1/forecast?" + params
             );
 
-            if (!response.ok) throw new Error("Weather data unavailable");
+            if (!response.ok) {
+                throw new Error("Weather data unavailable");
+            }
 
             const data = await response.json();
 
@@ -224,7 +216,6 @@
 
             const pressure = hourly.pressure_msl.map(Number);
             const rain = hourly.precipitation.map(Number);
-
             const rainMax = Math.max(1, ...rain);
 
             if (chart) {
@@ -239,7 +230,7 @@
                     width: WIDTH,
                     height: HEIGHT,
                     background: "transparent",
-                    padding: [4, 3, 11, 3],
+                    padding: [4, 16, 11, 16],
 
                     scales: {
                         x: { time: 1 },
@@ -264,11 +255,12 @@
                             },
                             splits: dateTicks,
                             values: (u, splits) =>
-                                splits.map(v => {
-                                    const d = new Date(v * 1000);
-                                    return String(d.getDate()).padStart(2, "0");
-                                }),
-                            font: "5px Arial",
+                                splits.map(v =>
+                                    String(
+                                        new Date(v * 1000).getDate()
+                                    ).padStart(2, "0")
+                                ),
+                            font: "6px Arial",
                             size: 10
                         },
                         {
@@ -365,5 +357,7 @@
 
     loadLibrary()
         .then(() => loadWeather(DEFAULT_LAT, DEFAULT_LON))
-        .catch(error => console.error("uPlot loading failed:", error));
+        .catch(error =>
+            console.error("uPlot loading failed:", error)
+        );
 })();
