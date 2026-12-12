@@ -24,186 +24,178 @@
         });
     }
 
-    function dateTicks(u, axisIdx, min, max) {
-        const ticks = [];
+    // Open-Meteo timestamps represent local wall-clock time parsed as UTC.
+    function dayBoundaries(min, max) {
+        const result = [];
         const d = new Date(min * 1000);
-        d.setHours(0, 0, 0, 0);
+        d.setUTCHours(0, 0, 0, 0);
 
-        for (
-            let t = d.getTime() / 1000;
-            t <= max;
-            d.setDate(d.getDate() + 1), t = d.getTime() / 1000
-        ) {
-            if (t >= min) ticks.push(t);
+        for (let t = d.getTime() / 1000; t <= max;) {
+            result.push(t);
+            d.setUTCDate(d.getUTCDate() + 1);
+            t = d.getTime() / 1000;
         }
-        return ticks;
+        return result;
     }
 
-    // Darker, delicate dotted daily separators.
+    function dateTicks(u, axisIdx, min, max) {
+        return dayBoundaries(min, max).filter(t => t >= min);
+    }
+
+    // Medium grey, fine dotted daily separators.
     function dayLines() {
         return {
             hooks: {
-                draw: [
-                    u => {
-                        const ctx = u.ctx;
-                        const d = new Date(u.scales.x.min * 1000);
-                        d.setHours(0, 0, 0, 0);
+                draw: [u => {
+                    const ctx = u.ctx;
+                    ctx.save();
+                    ctx.strokeStyle = "rgba(135,135,135,0.72)";
+                    ctx.lineWidth = 0.55;
+                    ctx.setLineDash([1, 2]);
 
-                        ctx.save();
-                        ctx.strokeStyle = "rgba(145,145,145,0.8)";
-                        ctx.lineWidth = 0.6;
-                        ctx.setLineDash([1, 2]);
-
-                        for (
-                            let t = d.getTime() / 1000;
-                            t <= u.scales.x.max;
-                            d.setDate(d.getDate() + 1),
-                            t = d.getTime() / 1000
-                        ) {
-                            const x = u.valToPos(t, "x", true);
-                            ctx.beginPath();
-                            ctx.moveTo(x, u.bbox.top);
-                            ctx.lineTo(x, u.bbox.top + u.bbox.height);
-                            ctx.stroke();
-                        }
-
-                        ctx.restore();
+                    for (const t of dayBoundaries(
+                        u.scales.x.min,
+                        u.scales.x.max
+                    )) {
+                        const x = u.valToPos(t, "x", true);
+                        ctx.beginPath();
+                        ctx.moveTo(x, u.bbox.top);
+                        ctx.lineTo(x, u.bbox.top + u.bbox.height);
+                        ctx.stroke();
                     }
-                ]
+
+                    ctx.restore();
+                }]
             }
         };
     }
 
-    // All DD labels are drawn inside the plotting area.
+    // All DD labels inside the plotting rectangle.
     function dayLabels() {
         return {
             hooks: {
-                draw: [
-                    u => {
-                        const ctx = u.ctx;
-                        const min = u.scales.x.min;
-                        const max = u.scales.x.max;
-                        const days = [];
+                draw: [u => {
+                    const ctx = u.ctx;
+                    const min = u.scales.x.min;
+                    const max = u.scales.x.max;
+                    const bounds = dayBoundaries(min, max);
+                    const segments = [];
 
-                        const d = new Date(min * 1000);
-                        d.setHours(0, 0, 0, 0);
+                    for (let i = 0; i < bounds.length; i++) {
+                        const start = Math.max(min, bounds[i]);
+                        const end = Math.min(max, bounds[i + 1] ?? max);
 
-                        for (
-                            let t = d.getTime() / 1000;
-                            t <= max;
-                            d.setDate(d.getDate() + 1),
-                            t = d.getTime() / 1000
-                        ) {
-                            const next = new Date(d);
-                            next.setDate(next.getDate() + 1);
-
-                            const start = Math.max(t, min);
-                            const end = Math.min(next.getTime() / 1000, max);
-
-                            if (end > start) {
-                                days.push({
-                                    date: String(d.getDate()).padStart(2, "0"),
-                                    x: u.valToPos((start + end) / 2, "x", true)
-                                });
-                            }
+                        if (end > start) {
+                            segments.push({
+                                date: String(
+                                    new Date(start * 1000).getUTCDate()
+                                ).padStart(2, "0"),
+                                x: u.valToPos(
+                                    (start + end) / 2,
+                                    "x",
+                                    true
+                                )
+                            });
                         }
+                    }
 
-                        if (!days.length) return;
+                    if (!segments.length) return;
 
-                        ctx.save();
-                        ctx.fillStyle = "#b5b5b5";
-                        ctx.textBaseline = "alphabetic";
+                    ctx.save();
+                    ctx.fillStyle = "#b5b5b5";
+                    ctx.textBaseline = "bottom";
 
-                        // Position labels just inside the bottom plot boundary.
-                        const y = u.bbox.top + u.bbox.height - 2;
+                    const y = u.bbox.top + u.bbox.height - 1;
+                    const leftEdge = u.bbox.left + 1;
+                    const rightEdge = u.bbox.left + u.bbox.width - 1;
 
-                        days.slice(0, -1).forEach(day => {
+                    segments.forEach((segment, i) => {
+                        if (i !== segments.length - 1) {
                             ctx.font = "5px Arial";
                             ctx.textAlign = "center";
-                            ctx.fillText(day.date, day.x, y);
-                        });
+                            ctx.fillText(segment.date, segment.x, y);
+                        }
+                    });
 
-                        // Final DD followed by the smaller "day".
-                        const last = days[days.length - 1];
+                    // Final date followed by small "day".
+                    const last = segments[segments.length - 1];
 
-                        ctx.font = "5px Arial";
-                        const dateWidth = ctx.measureText(last.date).width;
+                    ctx.font = "5px Arial";
+                    const dateWidth = ctx.measureText(last.date).width;
 
-                        ctx.font = "4px Arial";
-                        const dayWidth = ctx.measureText("day").width;
+                    ctx.font = "4px Arial";
+                    const suffixWidth = ctx.measureText("day").width;
 
-                        const gap = 1;
-                        const total = dateWidth + gap + dayWidth;
+                    const gap = 1;
+                    const totalWidth = dateWidth + gap + suffixWidth;
 
-                        const left = Math.max(
-                            u.bbox.left + 1,
-                            Math.min(
-                                last.x - total / 2,
-                                u.bbox.left + u.bbox.width - total - 1
-                            )
-                        );
+                    const left = Math.max(
+                        leftEdge,
+                        Math.min(
+                            last.x - totalWidth / 2,
+                            rightEdge - totalWidth
+                        )
+                    );
 
-                        ctx.textAlign = "left";
-                        ctx.font = "5px Arial";
-                        ctx.fillText(last.date, left, y);
+                    ctx.textAlign = "left";
+                    ctx.font = "5px Arial";
+                    ctx.fillText(last.date, left, y);
 
-                        ctx.font = "4px Arial";
-                        ctx.fillText("day", left + dateWidth + gap, y);
+                    ctx.font = "4px Arial";
+                    ctx.fillText(
+                        "day",
+                        left + dateWidth + gap,
+                        y
+                    );
 
-                        ctx.restore();
-                    }
-                ]
+                    ctx.restore();
+                }]
             }
         };
     }
 
-    // Alternating pressure labels every 3 hPa, font 7px.
+    // Alternating pressure labels every 3 hPa.
     function pressureLabels() {
         return {
             hooks: {
-                draw: [
-                    u => {
-                        const ctx = u.ctx;
-                        const scale = u.scales.p;
+                draw: [u => {
+                    const ctx = u.ctx;
+                    const scale = u.scales.p;
 
-                        const first = Math.ceil(scale.min / 3) * 3;
-                        const last = Math.floor(scale.max / 3) * 3;
+                    const first = Math.ceil(scale.min / 3) * 3;
+                    const last = Math.floor(scale.max / 3) * 3;
 
-                        ctx.save();
-                        ctx.font = "7px Arial";
-                        ctx.fillStyle = "#aaa";
-                        ctx.textBaseline = "middle";
+                    const left = u.bbox.left + 2;
+                    const right = u.bbox.left + u.bbox.width - 2;
 
-                        let index = 0;
+                    ctx.save();
+                    ctx.font = "7px Arial";
+                    ctx.fillStyle = "#aaa";
+                    ctx.textBaseline = "middle";
 
-                        for (
-                            let value = first;
-                            value <= last;
-                            value += 3
-                        ) {
-                            const y = u.valToPos(value, "p", true);
+                    let index = 0;
 
-                            if (index % 2 === 0) {
-                                ctx.textAlign = "left";
-                                ctx.fillText(
-                                    String(value),
-                                    u.bbox.left + 2,
-                                    y
-                                );
-                            } else {
-                                ctx.textAlign = "right";
-                                ctx.fillText(
-                                    String(value),
-                                    u.bbox.left + u.bbox.width - 2,
-                                    y
-                                );
-                            }
-                            index++;
-                        }
+                    for (
+                        let value = first;
+                        value <= last;
+                        value += 3
+                    ) {
+                        const y = u.valToPos(value, "p", true);
 
-                        ctx.restore();
+                        ctx.textAlign =
+                            index % 2 === 0 ? "left" : "right";
+
+                        ctx.fillText(
+                            String(value),
+                            index % 2 === 0 ? left : right,
+                            y
+                        );
+
+                        index++;
                     }
-                ]
+
+                    ctx.restore();
+                }]
             }
         };
     }
@@ -211,25 +203,27 @@
     function refLines(values, color = "#d33") {
         return {
             hooks: {
-                draw: [
-                    u => {
-                        const ctx = u.ctx;
-                        ctx.save();
-                        ctx.strokeStyle = color;
-                        ctx.lineWidth = 0.8;
-                        ctx.setLineDash([3, 3]);
+                draw: [u => {
+                    const ctx = u.ctx;
+                    ctx.save();
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 0.8;
+                    ctx.setLineDash([3, 3]);
 
-                        values.forEach(value => {
-                            const y = u.valToPos(value, "p", true);
-                            ctx.beginPath();
-                            ctx.moveTo(u.bbox.left, y);
-                            ctx.lineTo(u.bbox.left + u.bbox.width, y);
-                            ctx.stroke();
-                        });
+                    values.forEach(value => {
+                        const y = u.valToPos(value, "p", true);
 
-                        ctx.restore();
-                    }
-                ]
+                        ctx.beginPath();
+                        ctx.moveTo(u.bbox.left, y);
+                        ctx.lineTo(
+                            u.bbox.left + u.bbox.width,
+                            y
+                        );
+                        ctx.stroke();
+                    });
+
+                    ctx.restore();
+                }]
             }
         };
     }
@@ -237,22 +231,25 @@
     function nowLine(timestamp) {
         return {
             hooks: {
-                draw: [
-                    u => {
-                        const x = u.valToPos(timestamp, "x", true);
-                        const ctx = u.ctx;
+                draw: [u => {
+                    const x = u.valToPos(timestamp, "x", true);
+                    const ctx = u.ctx;
 
-                        ctx.save();
-                        ctx.strokeStyle = "#f22";
-                        ctx.lineWidth = 1;
-                        ctx.setLineDash([3, 3]);
-                        ctx.beginPath();
-                        ctx.moveTo(x, u.bbox.top);
-                        ctx.lineTo(x, u.bbox.top + u.bbox.height);
-                        ctx.stroke();
-                        ctx.restore();
-                    }
-                ]
+                    ctx.save();
+                    ctx.strokeStyle = "#f22";
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 3]);
+
+                    ctx.beginPath();
+                    ctx.moveTo(x, u.bbox.top);
+                    ctx.lineTo(
+                        x,
+                        u.bbox.top + u.bbox.height
+                    );
+                    ctx.stroke();
+
+                    ctx.restore();
+                }]
             }
         };
     }
@@ -290,6 +287,7 @@
                 throw new Error("Weather data unavailable");
 
             const data = await response.json();
+
             if (currentRequest !== requestId) return;
 
             const hourly = data.hourly;
@@ -307,79 +305,67 @@
                 chart = null;
             }
 
-            const now = Date.now() / 1000;
+            chart = new uPlot({
+                width: WIDTH,
+                height: HEIGHT,
+                background: "transparent",
+                padding: [4, 3, 11, 3],
 
-            chart = new uPlot(
-                {
-                    width: WIDTH,
-                    height: HEIGHT,
-                    background: "transparent",
-                    padding: [4, 3, 11, 3],
-
-                    scales: {
-                        x: { time: 1 },
-                        p: { auto: 1 },
-                        r: { range: [0, rainMax] }
-                    },
-
-                    axes: [
-                        {
-                            scale: "x",
-                            stroke: "#aaa",
-                            grid: { show: false },
-                            ticks: { show: false },
-                            splits: dateTicks,
-                            values: () => [],
-                            font: "5px Arial",
-                            size: 10
-                        },
-                        {
-                            scale: "p",
-                            show: false
-                        },
-                        {
-                            scale: "r",
-                            show: false
-                        }
-                    ],
-
-                    series: [
-                        {},
-                        {
-                            label: "Pressure",
-                            scale: "p",
-                            stroke: "#ff8800",
-                            width: 1
-                        },
-                        {
-                            label: "Precipitation",
-                            scale: "r",
-                            stroke: "#2b6cb0",
-                            width: 1
-                        }
-                    ],
-
-                    plugins: [
-                        dayLines(),
-                        refLines([1000, 1026]),
-                        refLines([1013], "#008000"),
-                        nowLine(now),
-                        pressureLabels(),
-                        dayLabels()
-                    ]
+                scales: {
+                    x: { time: 1 },
+                    p: { auto: 1 },
+                    r: { range: [0, rainMax] }
                 },
-                [x, pressure, rain],
-                container
-            );
 
-            requestAnimationFrame(() => {
+                axes: [
+                    {
+                        scale: "x",
+                        stroke: "#aaa",
+                        grid: { show: false },
+                        ticks: { show: false },
+                        splits: dateTicks,
+                        values: () => [],
+                        font: "5px Arial",
+                        size: 10
+                    },
+                    { scale: "p", show: false },
+                    { scale: "r", show: false }
+                ],
+
+                series: [
+                    {},
+                    {
+                        label: "Pressure",
+                        scale: "p",
+                        stroke: "#ff8800",
+                        width: 1
+                    },
+                    {
+                        label: "Precipitation",
+                        scale: "r",
+                        stroke: "#2b6cb0",
+                        width: 1
+                    }
+                ],
+
+                plugins: [
+                    dayLines(),
+                    refLines([1000, 1026]),
+                    refLines([1013], "#008000"),
+                    nowLine(Date.now() / 1000),
+                    pressureLabels(),
+                    dayLabels()
+                ]
+            }, [x, pressure, rain], container);
+
+            requestAnimationFrame(() =>
                 requestAnimationFrame(() => {
                     if (currentRequest !== requestId) return;
 
                     const canvas = container.querySelector("canvas");
                     if (canvas) publishPNG(canvas);
-                });
-            });
+                })
+            );
 
         } catch (error) {
             console.error("Pressure chart:", error);
@@ -398,12 +384,10 @@
         }
 
         navigator.geolocation.getCurrentPosition(
-            position => {
-                loadWeather(
-                    position.coords.latitude,
-                    position.coords.longitude
-                );
-            },
+            position => loadWeather(
+                position.coords.latitude,
+                position.coords.longitude
+            ),
             error => {
                 const messages = {
                     1: "Location permission denied.",
@@ -428,6 +412,7 @@
 
     loadLibrary()
         .then(() => loadWeather(DEFAULT_LAT, DEFAULT_LON))
-        .catch(error => console.error("uPlot loading failed:", error));
-
+        .catch(error =>
+            console.error("uPlot loading failed:", error)
+        );
 })();
