@@ -5,7 +5,7 @@
 
     const c = document.createElement("div");
     c.style.cssText =
-        "position:fixed;left:-9999px;top:0;width:180px;height:85px";
+        "position:fixed;left:-9999px;top:0;width:180px;height:85px;background:transparent";
     document.body.appendChild(c);
 
     const b = document.createElement("button");
@@ -76,38 +76,34 @@
         };
     }
 
-    // Pressure labels inside chart, every 8 hPa
+    // Maximum 3 pressure labels, transparent background
     function pressureLabels() {
         return {
             hooks: {
                 draw: u => {
                     const { top, left, height } = u.bbox;
                     const ctx = u.ctx;
-                    const scale = u.scales.p;
+                    const s = u.scales.p;
 
-                    const min = Math.ceil(scale.min / 8) * 8;
-                    const max = Math.floor(scale.max / 8) * 8;
+                    const values = [
+                        Math.round(s.max),
+                        Math.round((s.max + s.min) / 2),
+                        Math.round(s.min)
+                    ];
 
                     ctx.save();
-                    ctx.font = "6.5px Arial";
+                    ctx.font = "8px Arial";
                     ctx.textAlign = "left";
                     ctx.textBaseline = "middle";
-                    ctx.fillStyle = "#777";
+                    ctx.fillStyle = "#888";
 
-                    for (let v = min; v <= max; v += 8) {
-                        const py = u.valToPos(v, "p", true);
+                    values.forEach(v => {
+                        const y = u.valToPos(v, "p", true);
 
-                        if (py < top + 4 || py > top + height - 4)
-                            continue;
-
-                        // Transparent labels, no background
-                        ctx.fillText(String(v), left + 2, py);
-                    }
-
-                    // Unit indicator
-                    ctx.font = "6px Arial";
-                    ctx.fillStyle = "#999";
-                    ctx.fillText("hPa", left + 2, top + 5);
+                        if (y >= top + 5 && y <= top + height - 5) {
+                            ctx.fillText(String(v), left + 2, y);
+                        }
+                    });
 
                     ctx.restore();
                 }
@@ -234,6 +230,8 @@
             chart = new uPlot({
                 width: 180,
                 height: 85,
+
+                background: "transparent",
 
                 padding: [4, 3, 11, 3],
 
